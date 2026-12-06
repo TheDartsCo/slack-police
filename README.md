@@ -76,7 +76,8 @@ Unknown keys are errors, and every error names the exact path (e.g. `rules[2].va
 | `scope.only_users`        | everyone                                                             | Pilot mode: only these people (IDs or emails).                                                                                                                                                                |
 | `scope.exclude_users`     | none                                                                 | Never check these people (IDs or emails). Exclude wins over only.                                                                                                                                             |
 | `rules`                   | required                                                             | Non-empty list of rules (below).                                                                                                                                                                              |
-| `admin_report.channel`    | unset                                                                | Channel **ID** (`C…`), not its name. The bot must be invited.                                                                                                                                                 |
+| `admin_report.channel`    | unset                                                                | Channel **ID** (`C…`), not its name, for the summary. The bot must be invited. At least one of `channel` / `users` is required.                                                                               |
+| `admin_report.users`      | unset                                                                | DM the summary to these people (IDs or emails) in the Profile Check app — no channel needed. Same discoverability note as reminders: recipients read it in the app's Messages tab.                            |
 | `admin_report.schedule`   | —                                                                    | Cron for the summary, e.g. `"0 9 * * 1"` (Mondays 09:00).                                                                                                                                                     |
 | `messages.intro`          | `Hi {first_name}! A few things are missing from your Slack profile:` | DM intro. `{first_name}` is replaced.                                                                                                                                                                         |
 | `messages.footer`         | `I'll remind you every {every} until it's done.`                     | DM footer. `{every}` is replaced (e.g. "7 days").                                                                                                                                                             |
@@ -115,7 +116,7 @@ One SQLite file at `DATA_DIR/state.db` holds reminder state (last reminder time,
 Yes, for built-in fields. Custom profile fields (like Department) need a paid plan; on Free workspaces `team.profile.get` returns no fields and any `custom_field` rule fails validation with a clear message.
 
 **What about SCIM-synced fields?**
-Fields synced from an identity provider (Okta, Google, Entra…) usually can't be edited in Slack, so reminding people is pointless. The bot warns at startup when a rule targets a SCIM-synced field.
+Fields synced from an identity provider (Okta, Google, Entra…) usually can't be edited in Slack, so reminding people is pointless. The bot warns at startup when a rule targets a SCIM-synced field. Real-world example from the first live deployment: a "Department" field looked like a normal custom field but was SCIM-synced _and_ hidden — every colleague failed the rule and could never fix it. Remove such rules (or target a field people actually edit).
 
 **How do I find user and channel IDs?**
 User ID: profile → ⋯ → _Copy member ID_. Channel ID: channel name → _View channel details_ → bottom of the About tab. The admin channel must be given as an ID (`C…`), and you must invite the bot: `/invite @Profile Check`.
@@ -124,7 +125,7 @@ User ID: profile → ⋯ → _Copy member ID_. Channel ID: channel name → _Vie
 Reminder state is local to one process. Two copies would each remind people, doubling the DMs. There is no distributed lock by design — deploy one replica.
 
 **Where do the DMs appear?**
-In the **Profile Check** app's Messages tab (a DM channel opened with `conversations.open`), not the Slackbot DM. The tab is read-only: people read the bot's messages but can't type to it.
+In the **Profile Check** app's Messages tab (a DM channel opened with `conversations.open`), not the Slackbot DM and not the normal DM list. Confirmed on a live workspace: reminders were delivered but nobody saw them until they opened the app. Tell your team once: search **Profile Check** with ⌘K / Ctrl+K, open **Messages**, and pin the app to the sidebar — after that, reminders show up like regular DMs. The tab is read-only: people read the bot's messages but can't type to it. The admin summary (`admin_report.users`) arrives in the same place.
 
 **Dropdown (`options_list`) custom fields** compare the trimmed value case-insensitively against the field's options. This path is covered by tests with fake data but **has not yet been tested against a live workspace** — report anything odd.
 

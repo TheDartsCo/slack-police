@@ -2,7 +2,9 @@ import {
 	buildAdminReport,
 	type ComplianceSummary,
 } from "../messages/report.js";
+import { indexUsers, resolveRefs } from "../scope/scope.js";
 import { slackErrorCode } from "../slack/errors.js";
+import type { SlackMessage } from "../slack/types.js";
 import { applicableRules, assessUser, buildPopulation } from "./assess.js";
 import type { AppDeps } from "./deps.js";
 
@@ -67,20 +69,70 @@ export async function runAdminReport(deps: AppDeps): Promise<void> {
 	if (report === undefined) {
 		return;
 	}
+	let msg: SlackMessage;
 	try {
 		const { summary } = await summarizeCompliance(deps);
-		await deps.dir.postMessage(
-			report.channel,
-			buildAdminReport(summary, { dryRun: deps.config.dry_run }),
-		);
+		msg = buildAdminReport(summary, { dryRun: deps.config.dry_run });
 	} catch (err) {
-		const code = slackErrorCode(err);
-		if (code === "not_in_channel" || code === "channel_not_found") {
-			deps.log.error(
-				{ channel: report.channel },
-				"invite Profile Check to the admin channel: /invite @Profile Check",
-			);
-		} else {
+		deps.log.error(
+			{ err: err instanceof Error ? err.message : String(err) },
+			"admin report failed",
+		);
+		return;
+	}
+
+	if (report.channel !== undefined) {
+		try {
+			await deps.dir.postMessage(report.channel, msg);
+		} catch (err) {
+			const code = slackErrorCode(err);
+			if (code === "not_in_channel" || code === "channel_not_found") {
+				deps.log.error(
+					{ channel: report.channel },
+					"invite Profile Check to the admin channel: /invite @Profile Check",
+				);
+			} else {
+				deps.log.error(
+					{ err: err instanceof Error ? err.message : String(err) },
+					"admin report failed",
+				);
+			}
+		}
+	}
+
+	if (report.users !== undefined) {
+		try {
+			const index = indexUsers(await deps.dir.listUsers());
+			const { ids, unknown, deactivated } = resolveRefs(report.users, index);
+			for (const ref of unknown) {
+				deps.log.warn(
+					{ ref },
+					`admin_report.users: "${ref}" matches nobody in this workspace`,
+				);
+			}
+			for (const ref of deactivated) {
+				deps.log.warn(
+					{ ref },
+					`admin_report.users: "${ref}" is a deactivated account`,
+				);
+			}
+			for (const userId of ids ?? []) {
+				try {
+					const channel =
+						deps.store.get(userId)?.dmChannelId ??
+						(await deps.dir.openDm(userId));
+					await deps.dir.postMessage(channel, msg);
+				} catch (err) {
+					deps.log.warn(
+						{
+							userId,
+							err: err instanceof Error ? err.message : String(err),
+						},
+						"admin report: could not DM person",
+					);
+				}
+			}
+		} catch (err) {
 			deps.log.error(
 				{ err: err instanceof Error ? err.message : String(err) },
 				"admin report failed",

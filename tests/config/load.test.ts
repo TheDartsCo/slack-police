@@ -95,6 +95,24 @@ messages:                        # optional overrides; defaults ship with the ap
 	expect(parseConfigText(example).rules).toHaveLength(3);
 });
 
+it("admin_report with users only", () => {
+	const c = parseConfigText(
+		`admin_report: {users: [a@b.com], schedule: "0 9 * * 1"}\n${minimal}`,
+	);
+	expect(c.admin_report).toEqual({
+		users: ["a@b.com"],
+		schedule: "0 9 * * 1",
+	});
+});
+
+it("admin_report with channel and users", () => {
+	const c = parseConfigText(
+		`admin_report: {channel: C0ADMIN, users: [a@b.com], schedule: "0 9 * * 1"}\n${minimal}`,
+	);
+	expect(c.admin_report?.channel).toBe("C0ADMIN");
+	expect(c.admin_report?.users).toEqual(["a@b.com"]);
+});
+
 it("formatIssuePath", () =>
 	expect(formatIssuePath(["rules", 2, "values"])).toBe("rules[2].values"));
 
@@ -178,6 +196,16 @@ it.each<[string, string, string | ((p: string) => boolean)]>([
 		"channel name",
 		`admin_report: {channel: "#ops", schedule: "0 9 * * 1"}\n${minimal}`,
 		"admin_report.channel: use the channel ID (starts with C), not its name",
+	],
+	[
+		"admin_report no target",
+		`admin_report: {schedule: "0 9 * * 1"}\n${minimal}`,
+		"admin_report: set at least one of channel or users",
+	],
+	[
+		"admin_report empty users",
+		`admin_report: {users: [], schedule: "0 9 * * 1"}\n${minimal}`,
+		"admin_report.users: must be a non-empty list",
 	],
 	["no rules", `rules: []`, "rules: must be a non-empty list"],
 ])("%s", (_, yaml, expected) => {

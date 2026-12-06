@@ -49,4 +49,21 @@ rules:
 			"Slack rejected SLACK_BOT_TOKEN: invalid_auth",
 		);
 	});
+
+	it("warns about unknown admin_report.users refs", async () => {
+		const path = writeConfig(`admin_report:
+  users: [x@y.com]
+  schedule: "0 9 * * 1"
+rules:
+  - id: photo
+    field: photo
+    check: required
+    hint: Upload a photo.
+`);
+		const fake = new FakeSlackDirectory();
+		const result = await bootstrap(path, fake);
+		expect(result.warnings).toContain(
+			'admin_report.users: "x@y.com" matches nobody in this workspace',
+		);
+	});
 });

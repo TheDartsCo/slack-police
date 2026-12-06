@@ -60,7 +60,7 @@ export type Config = {
 		exclude_users?: string[];
 	};
 	rules: RuleConfig[];
-	admin_report?: { channel: string; schedule: string };
+	admin_report?: { channel?: string; users?: string[]; schedule: string };
 	messages: MessagesConfig;
 };
 
@@ -212,7 +212,11 @@ export const configSchema = z
 		rules: z.array(ruleSchema).min(1, "must be a non-empty list"),
 		admin_report: z
 			.strictObject({
-				channel: channelString,
+				channel: channelString.optional(),
+				users: z
+					.array(z.string())
+					.min(1, "must be a non-empty list")
+					.optional(),
 				schedule: cronString,
 			})
 			.optional(),
@@ -279,6 +283,18 @@ export const configSchema = z
 				code: "custom",
 				path: ["reminders", "working_hours"],
 				message: "start must be before end",
+			});
+		}
+		const ar = config.admin_report;
+		if (
+			ar !== undefined &&
+			ar.channel === undefined &&
+			ar.users === undefined
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["admin_report"],
+				message: "set at least one of channel or users",
 			});
 		}
 	});

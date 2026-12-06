@@ -133,4 +133,72 @@ ${RULES_YAML}`;
 			),
 		).toBe(true);
 	});
+
+	it("DMs the summary to admin_report.users", async () => {
+		const yaml = `dry_run: true
+admin_report:
+  users: [ADMIN@example.com, U2]
+  schedule: "0 9 * * 1"
+${RULES_YAML}`;
+		const { fake, deps } = setup(yaml);
+		fake.users = [
+			makeUser({
+				id: "U1",
+				email: "admin@example.com",
+				profile: { hasCustomImage: false },
+			}),
+			makeUser({ id: "U2" }),
+		];
+		await runAdminReport(deps);
+		expect(fake.posted.map((p) => p.channel)).toEqual(["DU1", "DU2"]);
+		expect(fake.openDmCalls).toEqual(["U1", "U2"]);
+		expect(JSON.stringify(fake.posted[0]?.msg)).toContain(
+			"dry run — nobody was messaged",
+		);
+	});
+
+	it("warns about unknown admin users and still posts to known ones", async () => {
+		const yaml = `dry_run: true
+admin_report:
+  users: [nobody@x.com, U1]
+  schedule: "0 9 * * 1"
+${RULES_YAML}`;
+		const { fake, deps, log } = setup(yaml);
+		fake.users = [makeUser({ id: "U1" })];
+		await runAdminReport(deps);
+		expect(fake.posted.map((p) => p.channel)).toEqual(["DU1"]);
+		expect(
+			log.lines.some(
+				(l) => l.level === "warn" && l.msg?.includes("nobody@x.com"),
+			),
+		).toBe(true);
+	});
+
+	it("posts to both the channel and the users when both are set", async () => {
+		const yaml = `dry_run: true
+admin_report:
+  channel: C0ADMIN
+  users: [U1]
+  schedule: "0 9 * * 1"
+${RULES_YAML}`;
+		const { fake, deps } = setup(yaml);
+		fake.users = [makeUser({ id: "U1" })];
+		await runAdminReport(deps);
+		expect(fake.posted.map((p) => p.channel)).toEqual(["C0ADMIN", "DU1"]);
+	});
+
+	it("a failing admin DM is logged and never throws", async () => {
+		const yaml = `dry_run: true
+admin_report:
+  users: [U1]
+  schedule: "0 9 * * 1"
+${RULES_YAML}`;
+		const { fake, deps, log } = setup(yaml);
+		fake.users = [makeUser({ id: "U1" })];
+		fake.postError = { data: { error: "channel_not_found" } };
+		await expect(runAdminReport(deps)).resolves.toBeUndefined();
+		expect(
+			log.lines.some((l) => l.level === "warn" || l.level === "error"),
+		).toBe(true);
+	});
 });

@@ -37,8 +37,9 @@ rules:
     values: [Engineering, Tech, Design, Operations] # optional for options_list fields
     hint: "Set your Department to one of: {values}."
 
-admin_report: # optional
+admin_report: # optional; set at least one of channel / users
   channel: C0123ABCDEF
+  # users: [you@example.com]   # DM the summary to these people instead of (or as well as) a channel
   schedule: "0 9 * * 1" # Mondays 09:00 (schedule.timezone)
 
 messages: # optional overrides; defaults ship with the app

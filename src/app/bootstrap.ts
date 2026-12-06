@@ -40,6 +40,7 @@ export async function bootstrap(
 			{ path: `rules[${i}].only_users`, refs: rule.only_users },
 			{ path: `rules[${i}].exclude_users`, refs: rule.exclude_users },
 		]),
+		{ path: "admin_report.users", refs: config.admin_report?.users },
 	];
 	for (const { path, refs } of lists) {
 		const { unknown, deactivated } = resolveRefs(refs, index);
